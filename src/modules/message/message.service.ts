@@ -20,6 +20,8 @@ import { parseWaId } from '../../engine/identity/wa-id';
 import { resolveFeatureFlags } from '../../config/feature-flags';
 import { LidMappingStoreService } from '../../engine/identity/lid-mapping-store.service';
 import { isUniqueConstraintError } from '../../common/utils/unique-constraint.util';
+import { getTenantContext } from '../../common/services/request-context';
+import { WhatsAppDispatchService } from '../../providers/whatsapp/whatsapp-dispatch.service';
 
 export interface GetMessagesOptions {
   chatId?: string;
@@ -62,12 +64,16 @@ export class MessageService {
     private readonly lidMappingStore: LidMappingStoreService,
     @Optional()
     private readonly configService?: ConfigService,
+    @Optional()
+    private readonly whatsappDispatch?: WhatsAppDispatchService,
   ) {}
 
   async sendText(sessionId: string, dto: SendTextMessageDto): Promise<MessageResponseDto> {
     const finalDto = await this.applySendingGate(sessionId, 'text', dto);
-
-    const engine = this.getEngine(sessionId);
+    const tenantId = getTenantContext()?.tenantId;
+    const providerDispatch = tenantId && this.whatsappDispatch &&
+      await this.whatsappDispatch.hasLinkedAccount(tenantId, sessionId);
+    const engine = providerDispatch ? undefined : this.getEngine(sessionId);
 
     // Save message as pending BEFORE sending
     const message = await this.saveOutgoingMessage(sessionId, {
@@ -77,14 +83,26 @@ export class MessageService {
     });
 
     // Opt-in humanising "typing…" pause before the actual send (anti-automation signal).
-    await this.simulateTypingIfEnabled(engine, finalDto.chatId, finalDto.text);
+    if (engine) await this.simulateTypingIfEnabled(engine, finalDto.chatId, finalDto.text);
 
     let result: MessageResult;
     try {
       // Keep the 2-arg call shape for plain sends; only pass mentions when the caller supplied any.
-      result = finalDto.mentions?.length
-        ? await engine.sendTextMessage(finalDto.chatId, finalDto.text, finalDto.mentions)
-        : await engine.sendTextMessage(finalDto.chatId, finalDto.text);
+      if (providerDispatch && tenantId && this.whatsappDispatch) {
+        result = await this.whatsappDispatch.sendTextForSession(
+          tenantId,
+          sessionId,
+          finalDto.chatId,
+          finalDto.text,
+          finalDto.mentions,
+        );
+      } else if (engine) {
+        result = finalDto.mentions?.length
+          ? await engine.sendTextMessage(finalDto.chatId, finalDto.text, finalDto.mentions)
+          : await engine.sendTextMessage(finalDto.chatId, finalDto.text);
+      } else {
+        throw new BadRequestException('No WhatsApp provider is available for this session');
+      }
     } catch (error) {
       // The SEND itself failed — mark FAILED + fire message:failed (a post-send persistence fault is
       // handled separately by persistSentState and must NOT land here).
@@ -305,6 +323,8 @@ export class MessageService {
       .orderBy('message.createdAt', 'DESC')
       .skip(offset)
       .take(limit);
+    const tenantId = getTenantContext()?.tenantId;
+    if (tenantId) query.andWhere('message.tenantId = :tenantId', { tenantId });
 
     if (chatId) {
       // Match across dialects: a stored chatId may be `@s.whatsapp.net` (e.g. an outbound send addressed
@@ -544,6 +564,7 @@ export class MessageService {
     const message = this.messageRepository.create({
       ...data,
       sessionId,
+      tenantId: data.tenantId ?? getTenantContext()?.tenantId ?? null,
       direction: MessageDirection.INCOMING,
     });
     return this.messageRepository.save(message);
@@ -569,6 +590,7 @@ export class MessageService {
     const session = await this.sessionService.findOne(sessionId);
     const message = this.messageRepository.create({
       sessionId,
+      tenantId: getTenantContext()?.tenantId ?? null,
       // An engine that sent a message but could not read its id back reports an empty id (see the
       // whatsapp-web.js adapter's `toMessageResult`). Store NULL rather than '': the
       // (sessionId, waMessageId) unique index is not partial, so a second id-less send in the same

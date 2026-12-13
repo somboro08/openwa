@@ -15,6 +15,10 @@ export interface RequestContext {
   apiKeyName?: string;
   /** The real client IP (ProxyAwareThrottlerGuard's notion, honoring TRUSTED_PROXIES). */
   ipAddress?: string;
+  /** Tenant resolved by authentication; never supplied by request input. */
+  tenantId?: string;
+  userId?: string;
+  tenantRole?: string;
 }
 
 const requestContextStorage = new AsyncLocalStorage<RequestContext>();
@@ -41,6 +45,21 @@ export function setRequestActor(actor: { apiKeyId?: string; apiKeyName?: string;
   if (actor.apiKeyId !== undefined) store.apiKeyId = actor.apiKeyId;
   if (actor.apiKeyName !== undefined) store.apiKeyName = actor.apiKeyName;
   if (actor.ipAddress !== undefined) store.ipAddress = actor.ipAddress;
+}
+
+/** Attach trusted tenant identity after authentication. */
+export function setTenantContext(context: { tenantId: string; userId?: string; tenantRole?: string }): void {
+  const store = requestContextStorage.getStore();
+  if (!store) return;
+  store.tenantId = context.tenantId;
+  if (context.userId !== undefined) store.userId = context.userId;
+  if (context.tenantRole !== undefined) store.tenantRole = context.tenantRole;
+}
+
+export function getTenantContext(): { tenantId?: string; userId?: string; tenantRole?: string } | undefined {
+  const store = requestContextStorage.getStore();
+  if (!store) return undefined;
+  return { tenantId: store.tenantId, userId: store.userId, tenantRole: store.tenantRole };
 }
 
 /** The active request's resolved actor (API key + IP), or `undefined` outside a request scope. */

@@ -19,6 +19,8 @@ import { readBootstrapKey, removeBootstrapKey, writeBootstrapKey } from './boots
 import { ApiKeyUsageTracker } from './api-key-usage-tracker.service';
 import { EventsGateway, type ApiKeyEvictionReason } from '../events/events.gateway';
 import { KeyedAsyncLock } from '../integration/ordering-lock';
+import { getTenantContext } from '../../common/services/request-context';
+import { DEFAULT_TENANT_ID } from '../tenant/tenant.constants';
 
 /**
  * Resolves the API key to seed on first boot (when no keys exist yet).
@@ -180,6 +182,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       keyHash,
       keyPrefix,
       role,
+      tenantId: DEFAULT_TENANT_ID,
     });
 
     return this.apiKeyRepository.save(apiKey);
@@ -199,6 +202,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       allowedIps: dto.allowedIps || null,
       allowedSessions: dto.allowedSessions || null,
       expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
+      tenantId: getTenantContext()?.tenantId ?? DEFAULT_TENANT_ID,
     });
 
     const saved = await this.apiKeyRepository.save(apiKey);

@@ -17,6 +17,7 @@ export async function persistHistoryMessages(
   id: string,
   messages: IncomingMessage[],
   logger: LoggerService,
+  tenantId: string | null = null,
 ): Promise<void> {
   const storeEphemeralMessages = resolveFeatureFlags(configService).storeEphemeralMessages;
   const byId = new Map<string, IncomingMessage>();
@@ -54,6 +55,7 @@ export async function persistHistoryMessages(
         const metadata = buildMessageMetadata(m, true);
         const row = messageRepository.create({
           sessionId: id,
+          tenantId,
           waMessageId: m.id,
           chatId: m.chatId,
           // Group poster for inbound rows only — the account's own backfilled group messages must

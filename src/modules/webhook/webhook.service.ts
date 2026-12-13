@@ -21,6 +21,7 @@ import { resolveSessionScope } from '../../common/security/session-scope';
 import { incrementWebhookDeliveryFailures } from '../../common/metrics/webhook-delivery-metrics';
 import { ListOptions, resolveListWindow } from '../../common/utils/paginate';
 import { QUEUE_NAMES } from '../queue/queue-names';
+import { getTenantContext } from '../../common/services/request-context';
 import { generateIdempotencyKey, generateDeliveryId } from './utils/idempotency.util';
 import { evaluateFilters } from './filters/filter-evaluator';
 import { LidMappingStoreService } from '../../engine/identity/lid-mapping-store.service';
@@ -260,6 +261,7 @@ export class WebhookService implements OnModuleInit, OnModuleDestroy {
     }
     const webhook = this.webhookRepository.create({
       sessionId,
+      tenantId: getTenantContext()?.tenantId ?? null,
       url: dto.url,
       events: dto.events || ['message.received'],
       secret: dto.secret || null,
@@ -273,7 +275,7 @@ export class WebhookService implements OnModuleInit, OnModuleDestroy {
 
   async findBySession(sessionId: string): Promise<Webhook[]> {
     return this.webhookRepository.find({
-      where: { sessionId },
+      where: { sessionId, ...(getTenantContext()?.tenantId ? { tenantId: getTenantContext()?.tenantId } : {}) },
       order: { createdAt: 'DESC' },
     });
   }
@@ -284,7 +286,9 @@ export class WebhookService implements OnModuleInit, OnModuleDestroy {
     const { limit, offset } = resolveListWindow(opts.limit, opts.offset);
     const options: FindManyOptions<Webhook> = { order: { createdAt: 'DESC' }, take: limit, skip: offset };
     if (allowedSessions && allowedSessions.length > 0) {
-      options.where = { sessionId: In(allowedSessions) };
+      options.where = { sessionId: In(allowedSessions), ...(getTenantContext()?.tenantId ? { tenantId: getTenantContext()?.tenantId } : {}) };
+    } else if (getTenantContext()?.tenantId) {
+      options.where = { tenantId: getTenantContext()?.tenantId };
     }
     return this.webhookRepository.find(options);
   }
@@ -315,7 +319,7 @@ export class WebhookService implements OnModuleInit, OnModuleDestroy {
   async findOne(sessionId: string, id: string): Promise<Webhook> {
     // Scope by the URL's sessionId so one session cannot read/act on another's webhook by id.
     // A wrong-session id resolves to not-found (no cross-session existence oracle).
-    const webhook = await this.webhookRepository.findOne({ where: { id, sessionId } });
+    const webhook = await this.webhookRepository.findOne({ where: { id, sessionId, ...(getTenantContext()?.tenantId ? { tenantId: getTenantContext()?.tenantId } : {}) } });
     if (!webhook) {
       throw new NotFoundException(`Webhook with id '${id}' not found`);
     }

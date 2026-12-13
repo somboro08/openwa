@@ -41,6 +41,14 @@ export class Message {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  @Index()
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  tenantId: string | null;
+
+  @Index()
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  conversationId: string | null;
+
   // No standalone @Index here: sessionId-only lookups are already served by the composite indexes
   // that lead with sessionId — (sessionId, createdAt) above and the unique (sessionId, waMessageId).
   @Column()

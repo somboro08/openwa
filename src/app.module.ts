@@ -40,6 +40,11 @@ import { PluginsApiModule } from './modules/plugins/plugins.module';
 import { AgentToolsModule } from './core/agent-tools/agent-tools.module';
 import { IntegrationModule } from './modules/integration/integration.module';
 import { SearchModule } from './modules/search/search.module';
+import { TenantModule } from './modules/tenant/tenant.module';
+import { CrmModule } from './modules/crm/crm.module';
+import { InboxModule } from './modules/inbox/inbox.module';
+import { WhatsAppProviderModule } from './providers/whatsapp';
+import { WhatsappAccountModule } from './modules/tenant/whatsapp-account.module';
 
 // Only import QueueModule if explicitly enabled to avoid Redis connection errors
 const queueModules: Array<Type | DynamicModule> = [];
@@ -162,6 +167,9 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
             __dirname + '/engine/**/*.entity{.ts,.js}',
             __dirname + '/modules/integration/**/*.entity{.ts,.js}',
             __dirname + '/modules/status-store/**/*.entity{.ts,.js}',
+            __dirname + '/modules/tenant/**/*.entity{.ts,.js}',
+            __dirname + '/modules/crm/**/*.entity{.ts,.js}',
+            __dirname + '/modules/inbox/**/*.entity{.ts,.js}',
           ],
           migrations: [__dirname + '/database/migrations/*{.ts,.js}'],
           logging: configService.get<boolean>('dataDatabase.logging', false),
@@ -298,6 +306,11 @@ if (dashboardServingEnabled && dashboardBuildPresent) {
     AgentToolsModule, // Agent-invocable tool registry (protocol-neutral)
     IntegrationModule, // Integration Fabric: @Public provider-webhook ingress + fast-ack pipeline
     ...searchModules, // Global message search (opt-out via SEARCH_ENABLED=false; default ON)
+    TenantModule,
+    CrmModule,
+    InboxModule,
+    WhatsAppProviderModule,
+    WhatsappAccountModule,
     ...mcpModules, // MCP Streamable-HTTP server (opt-in via MCP_ENABLED=true)
     ...serveStaticModules, // Bundled dashboard SPA (production single-port setup)
   ],

@@ -25,6 +25,7 @@ import { resolveFeatureFlags } from '../../config/feature-flags';
 import { IWhatsAppEngine, ChatSummary, ChatState } from '../../engine/interfaces/whatsapp-engine.interface';
 import { createLogger } from '../../common/services/logger.service';
 import { HookManager } from '../../core/hooks';
+import { getTenantContext } from '../../common/services/request-context';
 
 // Re-exported so the existing spec import paths keep working after these moved out.
 export { clampReconnectDelay } from './reconnect-policy';
@@ -153,6 +154,7 @@ export class SessionService implements OnModuleDestroy, OnModuleInit, OnApplicat
   }
 
   async create(dto: CreateSessionDto): Promise<Session> {
+    const tenantId = getTenantContext()?.tenantId;
     // Check if session with same name exists
     const existing = await this.sessionRepository.findOne({
       where: { name: dto.name },
@@ -168,6 +170,7 @@ export class SessionService implements OnModuleDestroy, OnModuleInit, OnApplicat
       proxyUrl: dto.proxyUrl || null,
       proxyType: dto.proxyType || null,
       status: SessionStatus.CREATED,
+      tenantId: tenantId ?? null,
     });
 
     // The findOne pre-check above is a fast path for the common case, but it's a check-then-insert
@@ -204,15 +207,19 @@ export class SessionService implements OnModuleDestroy, OnModuleInit, OnApplicat
     // cannot enumerate every session through this aggregate route.
     const { limit, offset } = resolveListWindow(opts.limit, opts.offset);
     const options: FindManyOptions<Session> = { order: { createdAt: 'DESC' }, take: limit, skip: offset };
+    const tenantId = getTenantContext()?.tenantId;
     if (allowedSessions && allowedSessions.length > 0) {
-      options.where = { id: In(allowedSessions) };
+      options.where = { id: In(allowedSessions), ...(tenantId ? { tenantId } : {}) };
+    } else if (tenantId) {
+      options.where = { tenantId };
     }
     const sessions = await this.sessionRepository.find(options);
     return sessions.map(session => this.attachLastError(session));
   }
 
   async findOne(id: string): Promise<Session> {
-    const session = await this.sessionRepository.findOne({ where: { id } });
+    const tenantId = getTenantContext()?.tenantId;
+    const session = await this.sessionRepository.findOne({ where: { id, ...(tenantId ? { tenantId } : {}) } });
     if (!session) {
       throw new NotFoundException(`Session with id '${id}' not found`);
     }

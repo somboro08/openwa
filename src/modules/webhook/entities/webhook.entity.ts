@@ -18,6 +18,10 @@ export class Webhook {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  @Index('IDX_webhooks_tenantId')
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  tenantId: string | null;
+
   // varchar (not uuid) to match the authoritative migration DDL and sessions.id; the data connection
   // runs synchronize:false, so a 'uuid' decorator here would only mislead schema diffs / a stray sync.
   // Indexed: the dispatch path filters webhooks by sessionId on every emitted event (see the

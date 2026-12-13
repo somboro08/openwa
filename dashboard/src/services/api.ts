@@ -51,6 +51,31 @@ export interface Session {
   lastError?: string | null;
 }
 
+export interface WhatsappAccount {
+  id: string;
+  tenantId: string;
+  provider: string;
+  providerAccountId: string;
+  providerPhoneId?: string | null;
+  phoneNumber?: string | null;
+  displayName?: string | null;
+  status: string;
+  sessionId?: string | null;
+  hasCredentials: boolean;
+  metadata?: Record<string, unknown> | null;
+  lastSeenAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WhatsappAccountHealth {
+  accountId: string;
+  provider: string;
+  ok: boolean;
+  status: string;
+  details?: Record<string, unknown>;
+}
+
 export interface SessionStats {
   total: number;
   active: number;
@@ -727,6 +752,16 @@ export const sessionApi = {
     }),
 };
 
+export const whatsappAccountApi = {
+  list: () => request<WhatsappAccount[]>('/whatsapp-accounts'),
+  create: (payload: Record<string, unknown>) =>
+    request<WhatsappAccount>('/whatsapp-accounts', { method: 'POST', body: JSON.stringify(payload) }),
+  update: (id: string, payload: Record<string, unknown>) =>
+    request<WhatsappAccount>(`/whatsapp-accounts/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  test: (id: string) =>
+    request<WhatsappAccountHealth>(`/whatsapp-accounts/${id}/test`, { method: 'POST' }),
+};
+
 // =============================================================================
 // Webhook API
 // =============================================================================
@@ -735,7 +770,10 @@ export const webhookApi = {
   listBySession: (sessionId: string) => request<Webhook[]>(`/sessions/${sessionId}/webhooks`),
   listAll: () => request<Webhook[]>('/webhooks'),
   get: (sessionId: string, id: string) => request<Webhook>(`/sessions/${sessionId}/webhooks/${id}`),
-  create: (sessionId: string, data: { url: string; events: string[]; filters?: WebhookFilters | null }) =>
+  create: (
+    sessionId: string,
+    data: { url: string; events: string[]; secret?: string; filters?: WebhookFilters | null },
+  ) =>
     request<Webhook>(`/sessions/${sessionId}/webhooks`, {
       method: 'POST',
       body: JSON.stringify(data),
@@ -1276,4 +1314,120 @@ export interface MessageStats {
 export const statsApi = {
   getOverview: () => request<OverviewStats>('/stats/overview'),
   getMessages: (period: StatsPeriod) => request<MessageStats>(`/stats/messages?period=${period}`),
+};
+
+// =============================================================================
+// Bot IA (Gemini) API — talks to the local bot process (bot/gemini-bot.js)
+// =============================================================================
+
+const BOT_ORIGIN = (import.meta.env.VITE_BOT_URL ?? 'http://localhost:2785').replace(/\/+$/, '');
+
+export interface BotConfig {
+  geminiModel: string;
+  persona: string;
+  consolePersona: string;
+  hasGeminiKey: boolean;
+  geminiKeyMasked?: string;
+  sessionId: string;
+  openwaBaseUrl: string;
+  cooldownMs: number;
+  historyPerChat: number;
+  maxReplyLength: number;
+  autoReply: boolean;
+  replyToGroups: boolean;
+  allowedNumbers: string;
+  blockedNumbers: string;
+  uptimeSec?: number;
+}
+
+export interface BotConfigUpdate {
+  geminiKey?: string;
+  geminiModel?: string;
+  persona?: string;
+  consolePersona?: string;
+  sessionId?: string;
+  cooldownMs?: number;
+  historyPerChat?: number;
+  maxReplyLength?: number;
+  autoReply?: boolean;
+  replyToGroups?: boolean;
+  allowedNumbers?: string;
+  blockedNumbers?: string;
+}
+
+export interface BotChatStep {
+  name: string;
+  ok: boolean;
+  summary: string;
+  at: string;
+}
+
+export interface BotChatTurn {
+  role: 'user' | 'assistant';
+  text: string;
+  steps?: BotChatStep[];
+  ok?: boolean;
+  at: string;
+}
+
+export interface BotChatResponse {
+  ok: boolean;
+  reply: string;
+  model: string;
+  steps: BotChatStep[];
+}
+
+export interface BotSchedule {
+  id: string;
+  chatId: string;
+  text: string;
+  everyMinutes: number | null;
+  nextRunAt: string;
+  createdAt: string;
+  runs: number;
+  lastRunAt: string | null;
+  error: string | null;
+}
+
+const botRequest = async <T>(path: string, init?: RequestInit): Promise<T> => {
+  const res = await fetch(`${BOT_ORIGIN}${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...init?.headers },
+  });
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const json = await res.json();
+      detail = json?.error ? `: ${json.error}` : '';
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new Error(`Bot IA (HTTP ${res.status})${detail}`);
+  }
+  return (await res.json()) as T;
+};
+
+export const botApi = {
+  getConfig: () => botRequest<BotConfig>('/api/config'),
+  updateConfig: (body: BotConfigUpdate) =>
+    botRequest<BotConfig>('/api/config', { method: 'PUT', body: JSON.stringify(body) }),
+  testConnection: (prompt?: string) =>
+    botRequest<{ ok: boolean; reply: string; model: string }>('/api/test', {
+      method: 'POST',
+      body: JSON.stringify({ prompt }),
+    }),
+  chat: (message: string) =>
+    botRequest<BotChatResponse>('/api/chat', { method: 'POST', body: JSON.stringify({ message }) }),
+  getChatHistory: () => botRequest<BotChatTurn[]>('/api/chat/history'),
+  clearChat: () => botRequest<{ ok: boolean }>('/api/chat/clear', { method: 'POST' }),
+  listSchedules: () => botRequest<{ ok: boolean; schedules: BotSchedule[] }>('/api/schedules'),
+  createSchedule: (body: { chatId: string; text: string; everyMinutes?: number; startAt?: string }) =>
+    botRequest<{ ok: boolean; schedule: BotSchedule }>('/api/schedules', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteSchedule: (id: string) =>
+    botRequest<{ ok: boolean; canceled: BotSchedule }>(`/api/schedules/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
 };

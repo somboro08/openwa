@@ -9,9 +9,15 @@ import { SessionModule } from '../session/session.module';
 import { TemplateModule } from '../template/template.module';
 import { Message } from './entities/message.entity';
 import { MessageBatch } from './entities/message-batch.entity';
+import { WhatsAppProviderModule } from '../../providers/whatsapp/whatsapp-provider.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Message, MessageBatch], 'data'), SessionModule, TemplateModule],
+  imports: [
+    TypeOrmModule.forFeature([Message, MessageBatch], 'data'),
+    SessionModule,
+    TemplateModule,
+    WhatsAppProviderModule,
+  ],
   controllers: [MessageController],
   providers: [MessageService, BulkMessageService, MessageTypeBackfillService, PendingMessageReaperService],
   exports: [MessageService, BulkMessageService],

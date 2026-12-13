@@ -121,6 +121,78 @@
   padding: 1rem 0.5rem;
 }
 
+.product-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.nav-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.nav-copy strong {
+  font-size: 0.76rem;
+  letter-spacing: 0.045em;
+  font-weight: 800;
+}
+
+.nav-copy small {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 400;
+  margin-top: 0.22rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-item.active .nav-copy small {
+  color: color-mix(in srgb, var(--primary) 70%, var(--text-muted));
+}
+
+.nav-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 1rem 0 0.4rem;
+  padding: 0 1rem;
+  color: var(--text-muted);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.nav-divider::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--border);
+}
+
+.utility-nav-item {
+  padding-top: 0.58rem;
+  padding-bottom: 0.58rem;
+  font-size: 0.8rem;
+}
+
+.whatsapp-mark {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding-top: 0.2rem;
+}
+
+.whatsapp-mark svg {
+  color: var(--primary);
+}
+
 .nav-item {
   display: flex;
   align-items: center;

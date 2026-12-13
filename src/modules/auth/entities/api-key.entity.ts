@@ -11,6 +11,11 @@ export class ApiKey {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  // Nullable only during the rolling migration; new keys are always stamped with a tenant.
+  @Index()
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  tenantId: string | null;
+
   @Column({ type: 'varchar', length: 100 })
   name: string;
 

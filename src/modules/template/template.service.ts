@@ -5,6 +5,7 @@ import { Template } from './entities/template.entity';
 import { CreateTemplateDto, UpdateTemplateDto } from './dto';
 import { createLogger } from '../../common/services/logger.service';
 import { isUniqueConstraintError } from '../../common/utils/unique-constraint.util';
+import { getTenantContext } from '../../common/services/request-context';
 
 @Injectable()
 export class TemplateService {
@@ -18,6 +19,7 @@ export class TemplateService {
   async create(sessionId: string, dto: CreateTemplateDto): Promise<Template> {
     const template = this.templateRepository.create({
       sessionId,
+      tenantId: getTenantContext()?.tenantId ?? null,
       name: dto.name,
       body: dto.body,
       header: dto.header ?? null,
@@ -38,13 +40,13 @@ export class TemplateService {
 
   async findBySession(sessionId: string): Promise<Template[]> {
     return this.templateRepository.find({
-      where: { sessionId },
+      where: { sessionId, ...(getTenantContext()?.tenantId ? { tenantId: getTenantContext()?.tenantId } : {}) },
       order: { createdAt: 'DESC' },
     });
   }
 
   async findOne(sessionId: string, id: string): Promise<Template> {
-    const template = await this.templateRepository.findOne({ where: { id, sessionId } });
+    const template = await this.templateRepository.findOne({ where: { id, sessionId, ...(getTenantContext()?.tenantId ? { tenantId: getTenantContext()?.tenantId } : {}) } });
     if (!template) {
       throw new NotFoundException(`Template with id '${id}' not found`);
     }
@@ -66,7 +68,7 @@ export class TemplateService {
       // Order by createdAt ASC so resolution is deterministic if more than one row shares a name
       // (possible only on a DB predating the unique index); the migration keeps the earliest too.
       const template = await this.templateRepository.findOne({
-        where: { name: templateName, sessionId },
+        where: { name: templateName, sessionId, ...(getTenantContext()?.tenantId ? { tenantId: getTenantContext()?.tenantId } : {}) },
         order: { createdAt: 'ASC' },
       });
       if (!template) {

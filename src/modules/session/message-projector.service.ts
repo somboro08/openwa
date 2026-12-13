@@ -28,6 +28,8 @@ import { createLogger } from '../../common/services/logger.service';
 import { EventsGateway } from '../events/events.gateway';
 import { WebhookService } from '../webhook/webhook.service';
 import { HookManager } from '../../core/hooks';
+import { CrmService } from '../crm/crm.service';
+import { InboxService } from '../inbox/inbox.service';
 import {
   deliveryStatusToMessageStatus,
   deliveryStatusToAck,
@@ -96,6 +98,8 @@ export class MessageProjector {
     private readonly eventsGateway: EventsGateway,
     private readonly webhookService: WebhookService,
     private readonly hookManager: HookManager,
+    private readonly crm: CrmService,
+    private readonly inbox: InboxService,
     private readonly statusStore: StatusStoreService,
     private readonly lidResolver: SessionLidResolver,
     @Optional()
@@ -222,7 +226,23 @@ export class MessageProjector {
       incoming.senderPhone = await this.lidResolver.resolveSenderPhone(id, incoming.author ?? incoming.from);
     }
 
-    const outcome = await this.persistInboundMessage(id, engine, incoming);
+    // CRM enrichment is deliberately best-effort and never blocks message persistence.
+    let conversationId: string | null = null;
+    if (!incoming.fromMe) {
+      const phone = incoming.senderPhone ?? (incoming.from.endsWith('@c.us') ? incoming.from.replace(/@c\.us$/, '') : '');
+      const session = await this.sessionRepository.findOne({ where: { id } });
+      if (session?.tenantId && phone) {
+        try {
+          const customer = await this.crm.upsertFromWhatsApp(session.tenantId, phone, { name: incoming.contact?.pushName ?? incoming.contact?.name });
+          const conversation = await this.inbox.upsertFromWhatsApp(session.tenantId, id, incoming.chatId, customer.id);
+          conversationId = conversation.id;
+        } catch (error) {
+          this.logger.debug('CRM/Inbox projection skipped', { sessionId: id, error: String(error) });
+        }
+      }
+    }
+
+    const outcome = await this.persistInboundMessage(id, engine, incoming, conversationId);
     if (!outcome) return;
     this.dispatchInboundMessage(id, finalMessage, outcome);
   }
@@ -235,13 +255,18 @@ export class MessageProjector {
     id: string,
     engine: IWhatsAppEngine,
     incoming: IncomingMessage,
+    conversationId: string | null = null,
   ): Promise<InboundPersistOutcome | null> {
+    const session = await this.sessionRepository.findOne({ where: { id } });
+    if (!session) return null;
     const metadata = buildMessageMetadata(incoming);
 
     const chatName = incoming.contact?.pushName ?? incoming.contact?.name ?? undefined;
 
     const dbMessage = this.messageRepository.create({
       sessionId: id,
+      tenantId: session.tenantId,
+      conversationId,
       waMessageId: storableWaMessageId(incoming.id),
       chatId: incoming.chatId,
       chatName,
@@ -380,6 +405,7 @@ export class MessageProjector {
         if (mayPersist) {
           const dbMessage = this.messageRepository.create({
             sessionId: id,
+            tenantId: (await this.sessionRepository.findOne({ where: { id } }))?.tenantId ?? null,
             waMessageId: storableWaMessageId(outgoing.id),
             chatId: outgoing.chatId,
             from: outgoing.from,
@@ -549,7 +575,9 @@ export class MessageProjector {
 
   /** History backfill persist, extracted to message-history-projector.ts (stateless function). */
   persistHistoryMessages(id: string, messages: IncomingMessage[]): Promise<void> {
-    return persistHistoryMessages(this.messageRepository, this.configService, id, messages, this.logger);
+    return this.sessionRepository.findOne({ where: { id } }).then(session =>
+      persistHistoryMessages(this.messageRepository, this.configService, id, messages, this.logger, session?.tenantId ?? null),
+    );
   }
 
   /** Reaction apply, queued on the per-message mutation chain — see MessageMutationProjector. */

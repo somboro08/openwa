@@ -2,13 +2,11 @@ import { useState, useEffect, useRef } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  LayoutDashboard,
   Smartphone,
   MessageSquare,
-  Webhook,
   Key,
+  Bot,
   FileText,
-  ClipboardList,
   LogOut,
   Send,
   Server,
@@ -21,6 +19,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Languages,
+  UsersRound,
+  ShoppingCart,
+  Workflow,
+  BarChart3,
 } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
 import { type UserRole } from '../hooks/useRole';
@@ -33,18 +35,22 @@ interface LayoutProps {
   userRole: UserRole | null;
 }
 
-const allNavItems = [
-  { to: '/', icon: LayoutDashboard, key: 'dashboard' as const, adminOnly: false },
-  { to: '/sessions', icon: Smartphone, key: 'sessions' as const, adminOnly: false },
-  { to: '/chats', icon: MessageSquare, key: 'chats' as const, adminOnly: false },
-  { to: '/webhooks', icon: Webhook, key: 'webhooks' as const, adminOnly: false },
-  { to: '/templates', icon: ClipboardList, key: 'templates' as const, adminOnly: false },
-  { to: '/api-keys', icon: Key, key: 'apiKeys' as const, adminOnly: true },
+const productNav = [
+  { to: '/chats', icon: MessageSquare, title: 'INBOX', subtitle: 'Toutes les conversations' },
+  { to: '/sessions', icon: UsersRound, title: 'CRM', subtitle: 'Clients / Leads / Historique' },
+  { to: '/ai-bot', icon: Bot, title: 'AI AGENT', subtitle: 'Répondre / analyser / agir' },
+  { to: '/whatsapp-accounts', icon: Smartphone, title: 'WHATSAPP', subtitle: 'Comptes / providers / sessions' },
+  { to: '/templates', icon: ShoppingCart, title: 'COMMERCE', subtitle: 'Produits / Stock / Panier / Commandes' },
+  { to: '/webhooks', icon: Workflow, title: 'AUTOMATION', subtitle: 'Relances / workflows / notifications' },
+  { to: '/', icon: BarChart3, title: 'ANALYTICS', subtitle: 'CA / clients / conversions / IA' },
+];
+
+const utilityNavItems = [
   { to: '/message-tester', icon: Send, key: 'messageTester' as const, adminOnly: false },
-  // Backend /infra/* is ADMIN-only; hide the nav item from non-admins (UX + defense-in-depth).
+  { to: '/logs', icon: FileText, key: 'logs' as const, adminOnly: false },
+  { to: '/api-keys', icon: Key, key: 'apiKeys' as const, adminOnly: true },
   { to: '/infrastructure', icon: Server, key: 'infrastructure' as const, adminOnly: true },
   { to: '/plugins', icon: Puzzle, key: 'plugins' as const, adminOnly: true },
-  { to: '/logs', icon: FileText, key: 'logs' as const, adminOnly: false },
 ];
 
 const themeIcons = { light: Sun, dark: Moon, system: Monitor };
@@ -55,7 +61,7 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
   const ThemeIcon = themeIcons[theme];
   const themeLabel = t(`theme.${theme}`);
 
-  const navItems = allNavItems.filter(item => !item.adminOnly || userRole === 'admin');
+  const navItems = utilityNavItems.filter(item => !item.adminOnly || userRole === 'admin');
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -141,8 +147,8 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
             {isMobileOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
           <div className="mobile-brand">
-            <img src="/openwa_logo.webp" alt="OpenWA" className="sidebar-logo" />
-            <span className="brand-name">{t('common.appName')}</span>
+            <img src="/openwa_logo.webp" alt="TON SaaS" className="sidebar-logo" />
+            <span className="brand-name">TON SaaS</span>
           </div>
           <div style={{ width: 40 }} />
         </header>
@@ -154,10 +160,10 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
         className={`sidebar ${isCollapsed ? 'collapsed' : ''} ${isMobile ? 'mobile' : ''} ${isMobileOpen ? 'open' : ''}`}
       >
         <div className="sidebar-header">
-          <img src="/openwa_logo.webp" alt="OpenWA" className="sidebar-logo" />
+          <img src="/openwa_logo.webp" alt="TON SaaS" className="sidebar-logo" />
           {!isCollapsed && (
             <div className="sidebar-brand">
-              <span className="brand-name">{t('common.appName')}</span>
+              <span className="brand-name">TON SaaS</span>
               <span className="brand-version">v{version}</span>
             </div>
           )}
@@ -185,8 +191,8 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
         )}
 
         <nav className="sidebar-nav">
-          {navItems.map(({ to, icon: Icon, key }) => {
-            const label = t(`nav.${key}`);
+          <div className="product-nav">
+          {productNav.map(({ to, icon: Icon, title, subtitle }) => {
             return (
               <NavLink
                 key={to}
@@ -194,9 +200,20 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
                 className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                 end={to === '/'}
                 onClick={handleNavClick}
-                title={isCollapsed ? label : undefined}
+                title={isCollapsed ? title : undefined}
               >
                 <Icon size={20} />
+                {!isCollapsed && <span className="nav-copy"><strong>{title}</strong><small>{subtitle}</small></span>}
+              </NavLink>
+            );
+          })}
+          </div>
+          {!isCollapsed && <div className="nav-divider"><span>OUTILS</span></div>}
+          {navItems.map(({ to, icon: Icon, key }) => {
+            const label = t(`nav.${key}`);
+            return (
+              <NavLink key={to} to={to} className={({ isActive }) => `nav-item utility-nav-item ${isActive ? 'active' : ''}`} onClick={handleNavClick} title={isCollapsed ? label : undefined}>
+                <Icon size={18} />
                 {!isCollapsed && <span>{label}</span>}
               </NavLink>
             );
@@ -249,6 +266,7 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
             <LogOut size={20} />
             {!isCollapsed && <span>{t('common.logout')}</span>}
           </button>
+          {!isCollapsed && <div className="whatsapp-mark"><MessageSquare size={15} fill="currentColor" /> <span>WhatsApp</span></div>}
         </div>
       </aside>
 

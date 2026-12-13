@@ -6,7 +6,8 @@ import { AuthService } from '../auth.service';
 import { ApiKeyRole } from '../entities/api-key.entity';
 import { REQUIRED_ROLE_KEY, PUBLIC_KEY, SESSION_SCOPED_KEY, UNSCOPED_KEY } from '../decorators/auth.decorators';
 import { resolveClientIp } from '../../../common/utils/ip';
-import { setRequestActor } from '../../../common/services/request-context';
+import { setRequestActor, setTenantContext } from '../../../common/services/request-context';
+import { DEFAULT_TENANT_ID } from '../../tenant/tenant.constants';
 import { AuditService } from '../../audit/audit.service';
 import { AuditAction } from '../../audit/entities/audit-log.entity';
 
@@ -94,6 +95,9 @@ export class ApiKeyGuard implements CanActivate {
 
     // Attach API key to request for use in controllers
     (request as Request & { apiKey: typeof apiKey }).apiKey = apiKey;
+    const tenantId = apiKey.tenantId ?? DEFAULT_TENANT_ID;
+    (request as Request & { tenantId: string }).tenantId = tenantId;
+    setTenantContext({ tenantId, tenantRole: apiKey.role });
     // Expose the trusted-proxy-aware client IP so controllers (e.g. the audit trail on key lifecycle
     // ops) reuse the already-resolved value instead of re-deriving it.
     (request as Request & { clientIp?: string }).clientIp = clientIp;

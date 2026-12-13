@@ -2,6 +2,7 @@ import { SetMetadata, createParamDecorator, ExecutionContext } from '@nestjs/com
 import { ApiKeyRole } from '../entities/api-key.entity';
 import { Request } from 'express';
 import { ApiKey } from '../entities/api-key.entity';
+import { getTenantContext } from '../../../common/services/request-context';
 
 export const REQUIRED_ROLE_KEY = 'requiredRole';
 export const PUBLIC_KEY = 'isPublic';
@@ -46,3 +47,11 @@ export const CurrentApiKey = createParamDecorator((data: unknown, ctx: Execution
   const request = ctx.switchToHttp().getRequest<Request & { apiKey?: ApiKey }>();
   return request.apiKey;
 });
+
+/** Read the tenant resolved by authentication, not a tenant id from the client. */
+export const CurrentTenant = createParamDecorator(
+  (data: unknown, ctx: ExecutionContext): string | undefined => {
+    const request = ctx.switchToHttp().getRequest<Request & { tenantId?: string }>();
+    return request.tenantId ?? getTenantContext()?.tenantId;
+  },
+);

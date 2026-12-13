@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
 import { DateTransformer } from '../../../common/transformers/date.transformer';
 import { jsonColumnType, dateColumnType } from '../../../common/utils/column-types';
 
@@ -17,6 +17,11 @@ export enum SessionStatus {
 export class Session {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  // Nullable only for the rolling migration; the compatibility migration backfills legacy rows.
+  @Index()
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  tenantId: string | null;
 
   @Column({ type: 'varchar', length: 100, unique: true })
   name: string;

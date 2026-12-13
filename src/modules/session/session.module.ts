@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { CrmModule } from '../crm/crm.module';
+import { InboxModule } from '../inbox/inbox.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Session } from './entities/session.entity';
 import { Message } from '../message/entities/message.entity';
@@ -15,7 +17,7 @@ import { StatusStoreModule } from '../status-store/status-store.module';
 @Module({
   // WebhookModule/StatusStoreModule do not import SessionModule back, so the dependency is
   // one-directional — no forwardRef() needed.
-  imports: [TypeOrmModule.forFeature([Session, Message], 'data'), WebhookModule, StatusStoreModule],
+  imports: [CrmModule, InboxModule, TypeOrmModule.forFeature([Session, Message], 'data'), WebhookModule, StatusStoreModule],
   controllers: [SessionController],
   providers: [
     SessionService,

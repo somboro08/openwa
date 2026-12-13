@@ -18,6 +18,10 @@ export class Template {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  @Index('IDX_templates_tenantId')
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  tenantId: string | null;
+
   // varchar (not uuid) to match the authoritative migration DDL and sessions.id; the data connection
   // runs synchronize:false, so a 'uuid' decorator here would only mislead schema diffs / a stray sync.
   @Column({ type: 'varchar' })
