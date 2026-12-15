@@ -175,6 +175,16 @@ export class EngineFactory implements OnModuleInit {
     }
   }
 
+  /** Return the configured engine's on-disk auth directory for a session name. */
+  authDirectoryForSession(sessionName: string): string {
+    if (!isSafeSessionName(sessionName)) {
+      throw new Error(`Refusing to resolve an unsafe session auth directory: ${JSON.stringify(sessionName)}`);
+    }
+    if (this.engineType === 'baileys') return this.baileysAuthDir(sessionName);
+    if (this.engineType === 'whatsapp-web.js') return this.wwjsAuthDir(sessionName);
+    throw new Error(`Session auth backup does not support engine '${this.engineType}'`);
+  }
+
   /**
    * The on-disk auth directory whatsapp-web.js keeps for `sessionName`, matching exactly what the
    * adapter constructs: sessionDataPath resolved, then `session-${name}` appended (mirrors

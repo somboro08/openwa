@@ -26,6 +26,7 @@ import { SessionStatusBroadcaster } from './session-status-broadcaster';
 import { SessionEngineLeafEvents } from './session-engine-leaf-events';
 import { SessionEngineEventWiring, SessionEngineWiringHost } from './session-engine-event-wiring';
 import { SessionEngineControls } from './session-engine-controls';
+import { SessionAuthBackupService } from './session-auth-backup.service';
 
 // Message types that carry downloadable media. Any persisted row of these types must have a media
 // marker in metadata — never NULL — or the dashboard renders an empty bubble (no placeholder) and the
@@ -220,6 +221,8 @@ export class SessionEngineLifecycle {
     // service degrades to today's behaviour if it is ever constructed without the (global) LoggerModule.
     @Optional()
     private readonly shutdownService?: ShutdownService,
+    @Optional()
+    private readonly sessionAuthBackup?: SessionAuthBackupService,
   ) {
     // The fence Maps are handed over BY REFERENCE: they stay lifecycle fields (specs poke them
     // through the lifecycle), while the fence logic operates on the same instances.
@@ -587,6 +590,7 @@ export class SessionEngineLifecycle {
         connectedAt: new Date(),
         lastActiveAt: new Date(),
       })
+      .then(() => this.sessionAuthBackup?.backupSessionById(id))
       .catch(err =>
         this.logger.warn('Failed to persist session ready state', {
           sessionId: id,

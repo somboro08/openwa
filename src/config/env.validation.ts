@@ -206,6 +206,8 @@ export function validateEnv(config: EnvConfig): EnvConfig {
     'WEBHOOK_MAX_PAYLOAD_BYTES',
     // 0 would refuse every request carrying a body (a self-DoS), so the budget is positive-only.
     'INFLIGHT_BODY_BUDGET_BYTES',
+    'SESSION_AUTH_BACKUP_INTERVAL_MS',
+    'SESSION_AUTH_BACKUP_MAX_BYTES',
   ]) {
     checkPositiveInt(key);
   }
@@ -233,6 +235,7 @@ export function validateEnv(config: EnvConfig): EnvConfig {
     'MCP_ENABLED',
     'SERVE_DASHBOARD',
     'AUTO_START_SESSIONS',
+    'SESSION_AUTH_BACKUP_ENABLED',
     'STORE_EPHEMERAL_MESSAGES',
     'RESOLVE_LID_TO_PHONE',
     'SIMULATE_TYPING',
@@ -245,6 +248,13 @@ export function validateEnv(config: EnvConfig): EnvConfig {
     'PLUGIN_DOWNLOAD_ALLOW_INSECURE_REDIRECTS',
   ]) {
     checkBool(key);
+  }
+
+  if (config['SESSION_AUTH_BACKUP_ENABLED'] === 'true') {
+    const rawKey = config['SESSION_AUTH_BACKUP_ENCRYPTION_KEY'];
+    if (typeof rawKey !== 'string' || !/^[a-fA-F0-9]{64}$/.test(rawKey)) {
+      errors.push('SESSION_AUTH_BACKUP_ENCRYPTION_KEY must be exactly 64 hexadecimal characters when SESSION_AUTH_BACKUP_ENABLED=true');
+    }
   }
 
   // SEARCH_PROVIDER enum: 'auto' selects the built-in DB full-text provider at runtime, 'builtin-fts'

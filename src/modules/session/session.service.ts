@@ -1,5 +1,6 @@
 import {
   Injectable,
+  HttpException,
   NotFoundException,
   ConflictException,
   BadRequestException,
@@ -26,6 +27,7 @@ import { IWhatsAppEngine, ChatSummary, ChatState } from '../../engine/interfaces
 import { createLogger } from '../../common/services/logger.service';
 import { HookManager } from '../../core/hooks';
 import { getTenantContext } from '../../common/services/request-context';
+import { SessionAuthBackupService } from './session-auth-backup.service';
 
 // Re-exported so the existing spec import paths keep working after these moved out.
 export { clampReconnectDelay } from './reconnect-policy';
@@ -75,6 +77,8 @@ export class SessionService implements OnModuleDestroy, OnModuleInit, OnApplicat
     private readonly engineLifecycle: SessionEngineLifecycle,
     @Optional()
     private readonly configService?: ConfigService,
+    @Optional()
+    private readonly sessionAuthBackup?: SessionAuthBackupService,
   ) {}
 
   /**
@@ -82,6 +86,11 @@ export class SessionService implements OnModuleDestroy, OnModuleInit, OnApplicat
    * because the engines are not running yet after restart
    */
   async onModuleInit(): Promise<void> {
+    if (this.sessionAuthBackup?.isEnabled()) {
+      const authenticatedSessions = await this.sessionRepository.find({ where: { phone: Not(IsNull()) } });
+      await this.sessionAuthBackup.restoreAuthenticatedSessions(authenticatedSessions);
+    }
+
     const activeStatuses = [
       SessionStatus.READY,
       SessionStatus.INITIALIZING,
@@ -151,6 +160,7 @@ export class SessionService implements OnModuleDestroy, OnModuleInit, OnApplicat
     this.watchdog.stop();
     // Reconnect timers + engine teardown belong to the lifecycle owner.
     await this.engineLifecycle.shutdown();
+    await this.sessionAuthBackup?.backupAuthenticatedSessions();
   }
 
   async create(dto: CreateSessionDto): Promise<Session> {
@@ -241,7 +251,9 @@ export class SessionService implements OnModuleDestroy, OnModuleInit, OnApplicat
 
   /** Record removal + engine retirement + credential purge: owned by the lifecycle service. */
   async delete(id: string): Promise<void> {
-    return this.engineLifecycle.delete(id);
+    const session = await this.findOne(id);
+    await this.engineLifecycle.delete(id);
+    await this.sessionAuthBackup?.deleteSessionBackup(session.id);
   }
 
   async start(id: string): Promise<Session> {
@@ -254,7 +266,19 @@ export class SessionService implements OnModuleDestroy, OnModuleInit, OnApplicat
 
   /** See SessionEngineLifecycle.logout() for the full unlink/502 contract. */
   async logout(id: string): Promise<Session> {
-    return this.engineLifecycle.logout(id);
+    const session = await this.findOne(id);
+    try {
+      const result = await this.engineLifecycle.logout(id);
+      await this.sessionAuthBackup?.deleteSessionBackup(session.id);
+      return result;
+    } catch (error) {
+      // A 502 means the local engine credentials were torn down even though WhatsApp did not
+      // confirm unlinking; an old remote snapshot must not resurrect that uncertain identity.
+      if (error instanceof HttpException && error.getStatus() === 502) {
+        await this.sessionAuthBackup?.deleteSessionBackup(session.id);
+      }
+      throw error;
+    }
   }
 
   async forceKill(id: string): Promise<Session> {

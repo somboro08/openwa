@@ -264,6 +264,59 @@ export class StorageService implements OnModuleDestroy {
   }
 
   /**
+   * Stream an object to the configured S3-compatible bucket without buffering it in memory.
+   * This is used for session-auth snapshots, which can be much larger than media thumbnails.
+   * Unlike putFile(), this method deliberately has no local fallback: callers use it only when
+   * they require durable remote storage and must not mistake an ephemeral local write for success.
+   */
+  async putS3Stream(filePath: string, body: Readable, contentLength: number): Promise<void> {
+    if (!isSafeStorageKey(filePath)) {
+      throw new Error(`Refusing to store an unsafe storage key: ${filePath}`);
+    }
+    if (!Number.isSafeInteger(contentLength) || contentLength < 0) {
+      throw new Error('S3 stream upload requires a valid content length');
+    }
+    if (this.storageType !== 's3' || !this.s3Client || !this.s3Available) {
+      throw new Error('S3 storage is not available; refusing to save durable session data locally');
+    }
+
+    await this.s3Client.send(
+      new PutObjectCommand({
+        Bucket: this.s3Bucket,
+        Key: `media/${filePath}`,
+        Body: body,
+        ContentLength: contentLength,
+      }),
+    );
+  }
+
+  /**
+   * Open an S3 object as a stream without a local fallback. Session-auth restore must fail closed
+   * when the durable object cannot be read; silently substituting an ephemeral local file could
+   * start WhatsApp with an incomplete identity.
+   */
+  async getS3Stream(filePath: string): Promise<Readable> {
+    if (!isSafeStorageKey(filePath)) {
+      throw new Error(`Refusing to read an unsafe storage key: ${filePath}`);
+    }
+    if (this.storageType !== 's3' || !this.s3Client || !this.s3Available) {
+      throw new Error('S3 storage is not available; cannot restore durable session data');
+    }
+
+    const response = await this.s3Client.send(
+      new GetObjectCommand({
+        Bucket: this.s3Bucket,
+        Key: `media/${filePath}`,
+      }),
+    );
+    const body = response.Body as unknown as Readable | undefined;
+    if (!body || typeof body.pipe !== 'function') {
+      throw new Error('S3 returned an empty or non-readable object body');
+    }
+    return body;
+  }
+
+  /**
    * Delete a file previously written via `putFile`. Same unsafe-key guard as `getFile`/`putFile` (both
    * backends key off it, S3's has no host filesystem to check `isPathWithin` against). When S3 is
    * active the key is deleted from BOTH backends — delete-through, symmetric with getFile's

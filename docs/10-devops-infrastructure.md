@@ -428,6 +428,33 @@ STORAGE_LOCAL_PATH=./data/media
 # S3_ACCESS_KEY_ID=minioadmin
 # S3_SECRET_ACCESS_KEY=minioadmin
 
+# Supabase Storage can be used as an S3-compatible object store. Create a PRIVATE bucket in Supabase
+# first, then copy the S3 endpoint, region, and server-side access keys from Storage settings.
+# S3_ENDPOINT=https://<project-ref>.storage.supabase.co/storage/v1/s3
+# S3_REGION=<region from Supabase Storage S3 settings>
+# S3_BUCKET=openwa-private
+# S3_ACCESS_KEY_ID=<server-side S3 access key>
+# S3_SECRET_ACCESS_KEY=<server-side S3 secret>
+
+# Optional encrypted WhatsApp auth snapshots for ephemeral web services such as Render Free.
+# The S3 bucket above is also used; auth archives are written under the session-auth/ key prefix.
+# The encryption key must remain unchanged across deploys or existing snapshots cannot be restored.
+# SESSION_AUTH_BACKUP_ENABLED=true
+# SESSION_AUTH_BACKUP_ENCRYPTION_KEY=<64 hexadecimal characters>
+# SESSION_AUTH_BACKUP_INTERVAL_MS=300000
+# Supabase Free object cap is 50 MB; default is 45 MiB. Increase only if the provider permits it.
+# SESSION_AUTH_BACKUP_MAX_BYTES=47185920
+# AUTO_START_SESSIONS=true
+
+# Persist session rows in PostgreSQL too; auth snapshots are indexed by session UUID.
+# DATABASE_TYPE=postgres
+# DATABASE_HOST=<Supabase or Render Postgres host>
+# DATABASE_PORT=5432
+# DATABASE_NAME=<database>
+# DATABASE_USERNAME=<username>
+# DATABASE_PASSWORD=<password>
+# DATABASE_SSL=true
+
 # ===========================================
 # CACHE & QUEUE
 # ===========================================

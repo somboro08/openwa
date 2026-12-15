@@ -215,6 +215,15 @@ export default () => ({
     maxConcurrent: parseInt(process.env.MAX_CONCURRENT_SESSIONS || '0', 10),
   },
 
+  // Optional encrypted snapshots of engine-local WhatsApp auth profiles to the configured
+  // S3-compatible storage. Intended for ephemeral hosts (e.g. Render Free); it does not keep a
+  // sleeping service online, but allows its linked device to be restored when the process wakes.
+  sessionAuthBackup: {
+    enabled: process.env.SESSION_AUTH_BACKUP_ENABLED === 'true',
+    intervalMs: resolveNonNegativeIntEnv(process.env.SESSION_AUTH_BACKUP_INTERVAL_MS, 5 * 60 * 1000),
+    maxBytes: resolveNonNegativeIntEnv(process.env.SESSION_AUTH_BACKUP_MAX_BYTES, 45 * 1024 * 1024),
+  },
+
   // Webhook configuration
   webhook: {
     timeout: parseInt(process.env.WEBHOOK_TIMEOUT || '10000', 10),
